@@ -51,9 +51,22 @@ describe("task input validation", () => {
       .toBe(false);
   });
 
-  it("validates a unique, bounded set of completed task IDs", () => {
+  it("accepts unique clear sets larger than 500 and bounds payload size", () => {
+    const largeSet = Array.from({ length: 501 }, (_, index) => "task-" + index);
+    const maximumSet = Array.from(
+      { length: 10_000 },
+      (_, index) => "task-" + index,
+    );
+    const oversizedSet = [...maximumSet, "task-over-limit"];
+
     expect(clearCompletedInputSchema.safeParse({ itemIds: ["one", "two"] }).success)
       .toBe(true);
+    expect(clearCompletedInputSchema.safeParse({ itemIds: largeSet }).success)
+      .toBe(true);
+    expect(clearCompletedInputSchema.safeParse({ itemIds: maximumSet }).success)
+      .toBe(true);
+    expect(clearCompletedInputSchema.safeParse({ itemIds: oversizedSet }).success)
+      .toBe(false);
     expect(clearCompletedInputSchema.safeParse({ itemIds: [] }).success)
       .toBe(false);
     expect(clearCompletedInputSchema.safeParse({ itemIds: ["one", "one"] }).success)

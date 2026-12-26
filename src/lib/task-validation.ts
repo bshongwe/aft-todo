@@ -18,6 +18,7 @@ export const itemUpdateSchema = z.object({
 );
 
 export const clearCompletedInputSchema = z.object({
-  itemIds: z.array(z.string().min(1)).min(1).max(500)
+  // Bound payload size while supporting lists well beyond 500 tasks.
+  itemIds: z.array(z.string().min(1)).min(1).max(10_000)
     .refine((ids) => new Set(ids).size === ids.length),
 });
