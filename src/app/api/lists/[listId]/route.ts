@@ -48,17 +48,32 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   const { listId } = await context.params;
-  const database = getMongoClient().db(getDatabaseName());
-  const result = await database.collection("lists").deleteOne(
-    ownedListFilter(userId, listId),
-  );
+  const client = getMongoClient();
+  const database = client.db(getDatabaseName());
+  const session = client.startSession();
+  let deleted = false;
 
-  if (result.deletedCount !== 1) {
-    return NextResponse.json({ error: "List not found." }, { status: 404 });
+  try {
+    await session.withTransaction(async () => {
+      const result = await database.collection("lists").deleteOne(
+        ownedListFilter(userId, listId),
+        { session },
+      );
+
+      if (result.deletedCount !== 1) return;
+
+      await database.collection("items").deleteMany(
+        ownedItemFilter(userId, listId),
+        { session },
+      );
+      deleted = true;
+    });
+  } finally {
+    await session.endSession();
   }
 
-  await database.collection("items").deleteMany(
-    ownedItemFilter(userId, listId),
-  );
+  if (!deleted) {
+    return NextResponse.json({ error: "List not found." }, { status: 404 });
+  }
   return NextResponse.json({ success: true });
 }
