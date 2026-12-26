@@ -666,3 +666,32 @@ button:focus-visible, a:focus-visible {
     -webkit-backdrop-filter: none;
   }
 }
+
+
+/* Authenticated home navigation */
+.home-account { gap: 16px; }
+.home-account-details {
+  display: grid;
+  gap: 3px;
+  text-align: right;
+}
+.home-account-details strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.home-account-details span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.home-account .sign-out-control { display: block; }
+@media (max-width: 760px) {
+  .home-account { gap: 10px; }
+  .home-account-details span { display: none; }
+}
+@media (max-width: 520px) {
+  .home-account { gap: 8px; }
+  .home-account-details strong { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home-account .button { min-height: 38px; padding: 0 12px; font-size: 12px; }
+  .home-account .sign-out-control .button { padding: 0 12px; }
+}
