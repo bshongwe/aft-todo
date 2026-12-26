@@ -55,6 +55,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   try {
     await session.withTransaction(async () => {
+      deleted = false;
       const result = await database.collection("lists").deleteOne(
         ownedListFilter(userId, listId),
         { session },
