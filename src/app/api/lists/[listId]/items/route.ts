@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getDatabaseName, getMongoClient } from "@/lib/mongodb";
 import { getAuthenticatedUserId } from "@/lib/task-auth";
-import { itemInputSchema } from "@/lib/task-validation";
+import { clearCompletedInputSchema, itemInputSchema } from "@/lib/task-validation";
 import { ownedItemFilter, ownedListFilter } from "@/lib/task-queries";
 
 type RouteContext = { params: Promise<{ listId: string }> };
@@ -89,4 +89,76 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "List not found." }, { status: 404 });
   }
   return NextResponse.json({ item }, { status: 201 });
+}
+
+
+export async function DELETE(request: Request, context: RouteContext) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = clearCompletedInputSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Provide a valid set of task IDs to clear." },
+      { status: 400 },
+    );
+  }
+
+  const { listId } = await context.params;
+  const client = getMongoClient();
+  const database = client.db(getDatabaseName());
+  const session = client.startSession();
+  let listExists = false;
+  let deletedIds: string[] = [];
+
+  try {
+    await session.withTransaction(async () => {
+      listExists = false;
+      deletedIds = [];
+      // Serialize bulk deletion with task creation and parent-list deletion.
+      const list = await database.collection("lists").findOneAndUpdate(
+        ownedListFilter(userId, listId),
+        { $set: { updated_at: new Date() } },
+        { returnDocument: "after", session },
+      );
+      if (!list) return;
+
+      listExists = true;
+      const requestedItems = await database.collection("items").find(
+        {
+          ...ownedItemFilter(userId, listId),
+          id: { $in: parsed.data.itemIds },
+          is_completed: true,
+        },
+        { projection: { id: 1, _id: 0 }, session },
+      ).toArray();
+      deletedIds = requestedItems.map((item) => String(item.id));
+      if (deletedIds.length > 0) {
+        await database.collection("items").deleteMany(
+          {
+            ...ownedItemFilter(userId, listId),
+            id: { $in: deletedIds },
+            is_completed: true,
+          },
+          { session },
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!listExists) {
+    return NextResponse.json({ error: "List not found." }, { status: 404 });
+  }
+  return NextResponse.json({ deletedCount: deletedIds.length, deletedIds });
 }

@@ -16,3 +16,8 @@ export const itemUpdateSchema = z.object({
     || value.is_completed !== undefined,
   { message: "At least one field must be provided." },
 );
+
+export const clearCompletedInputSchema = z.object({
+  itemIds: z.array(z.string().min(1)).min(1).max(500)
+    .refine((ids) => new Set(ids).size === ids.length),
+});

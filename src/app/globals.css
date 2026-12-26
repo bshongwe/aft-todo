@@ -384,3 +384,41 @@ h1 span { color: var(--green); }
   .task-row { gap: 8px; }
   .task-row-actions { gap: 8px; }
 }
+
+
+.task-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 10px;
+}
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.task-filter {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.task-filter:hover { background: #f3f6f2; color: var(--green-dark); }
+.task-filter.active {
+  border-color: #dce8de;
+  background: var(--mint);
+  color: var(--green-dark);
+  font-weight: 700;
+}
+.clear-completed { white-space: nowrap; }
+.clear-completed:disabled { cursor: not-allowed; opacity: 0.45; }
+.filter-empty { padding: 28px 0; text-align: center; }
+@media (max-width: 520px) {
+  .task-toolbar { align-items: flex-start; flex-direction: column; }
+}

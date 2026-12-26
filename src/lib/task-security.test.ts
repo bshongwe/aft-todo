@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ownedItemFilter, ownedListFilter } from "@/lib/task-queries";
 import {
+  clearCompletedInputSchema,
   itemInputSchema,
   itemUpdateSchema,
   listInputSchema,
@@ -47,6 +48,15 @@ describe("task input validation", () => {
       .toBe(false);
     expect(itemInputSchema.safeParse({ text: " " }).success).toBe(false);
     expect(itemInputSchema.safeParse({ text: "x".repeat(281) }).success)
+      .toBe(false);
+  });
+
+  it("validates a unique, bounded set of completed task IDs", () => {
+    expect(clearCompletedInputSchema.safeParse({ itemIds: ["one", "two"] }).success)
+      .toBe(true);
+    expect(clearCompletedInputSchema.safeParse({ itemIds: [] }).success)
+      .toBe(false);
+    expect(clearCompletedInputSchema.safeParse({ itemIds: ["one", "one"] }).success)
       .toBe(false);
   });
 
