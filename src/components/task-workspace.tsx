@@ -141,6 +141,7 @@ export function TaskWorkspace() {
 
   async function deleteList() {
     if (!activeList || !window.confirm(`Delete "${activeList.name}" and its tasks?`)) return;
+    const deletedListId = activeList.id;
     setSaving(true);
     setError("");
     try {
@@ -148,8 +149,9 @@ export function TaskWorkspace() {
         method: "DELETE",
       });
       setRenameName("");
-      setItems([]);
-      await refreshLists(null);
+      const deletedListIsActive = activeIdRef.current === deletedListId;
+      if (deletedListIsActive) setItems([]);
+      await refreshLists(deletedListIsActive ? null : undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to delete list.");
     } finally {
