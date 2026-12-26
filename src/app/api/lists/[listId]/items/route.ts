@@ -90,3 +90,46 @@ export async function POST(request: Request, context: RouteContext) {
   }
   return NextResponse.json({ item }, { status: 201 });
 }
+
+
+export async function DELETE(_request: Request, context: RouteContext) {
+  const userId = await getAuthenticatedUserId();
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorised." }, { status: 401 });
+  }
+
+  const { listId } = await context.params;
+  const client = getMongoClient();
+  const database = client.db(getDatabaseName());
+  const session = client.startSession();
+  let listExists = false;
+  let deletedCount = 0;
+
+  try {
+    await session.withTransaction(async () => {
+      listExists = false;
+      deletedCount = 0;
+      // Serialize bulk deletion with task creation and parent-list deletion.
+      const list = await database.collection("lists").findOneAndUpdate(
+        ownedListFilter(userId, listId),
+        { $set: { updated_at: new Date() } },
+        { returnDocument: "after", session },
+      );
+      if (!list) return;
+
+      listExists = true;
+      const result = await database.collection("items").deleteMany(
+        { ...ownedItemFilter(userId, listId), is_completed: true },
+        { session },
+      );
+      deletedCount = result.deletedCount;
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!listExists) {
+    return NextResponse.json({ error: "List not found." }, { status: 404 });
+  }
+  return NextResponse.json({ deletedCount });
+}
