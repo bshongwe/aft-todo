@@ -149,8 +149,9 @@ export function TaskWorkspace() {
         method: "DELETE",
       });
       setRenameName("");
-      setItems([]);
-      await refreshLists(activeIdRef.current === deletedListId ? null : undefined);
+      const deletedListIsActive = activeIdRef.current === deletedListId;
+      if (deletedListIsActive) setItems([]);
+      await refreshLists(deletedListIsActive ? null : undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to delete list.");
     } finally {
