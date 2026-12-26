@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { TaskItem, TaskList } from "@/lib/task-types";
 
 type ApiError = { error?: string };
+type TaskFilter = "all" | "outstanding" | "completed";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -30,10 +31,16 @@ export function TaskWorkspace() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>("all");
 
   const activeList = lists.find((list) => list.id === activeId) ?? null;
   const completed = items.filter((item) => item.is_completed).length;
   const outstanding = items.length - completed;
+  const visibleItems = items.filter((item) => {
+    if (taskFilter === "outstanding") return !item.is_completed;
+    if (taskFilter === "completed") return item.is_completed;
+    return true;
+  });
 
   async function refreshLists(preferredId?: string | null) {
     const data = await api<{ lists: TaskList[] }>("/api/lists");
@@ -60,6 +67,7 @@ export function TaskWorkspace() {
     setActiveId(listId);
     setItems([]);
     setRenameName("");
+    setTaskFilter("all");
   }
 
   useEffect(() => {
@@ -178,6 +186,31 @@ export function TaskWorkspace() {
     }
   }
 
+  async function clearCompleted() {
+    if (!activeId || completed === 0) return;
+    if (!window.confirm(`Clear all ${completed} completed tasks from this list?`)) {
+      return;
+    }
+    const listId = activeId;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await api<{ deletedCount: number }>(
+        `/api/lists/${encodeURIComponent(listId)}/items`,
+        { method: "DELETE" },
+      );
+      await Promise.all([refreshItems(listId), refreshLists()]);
+      setTaskFilter("all");
+      if (result.deletedCount === 0) {
+        setError("No completed tasks were found to clear.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to clear completed tasks.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function updateTask(item: TaskItem, changes: Partial<TaskItem>) {
     setError("");
     try {
@@ -278,8 +311,31 @@ export function TaskWorkspace() {
                 Add task
               </button>
             </form>
+            <div className="task-toolbar">
+              <div className="task-filters" aria-label="Filter tasks">
+                {(["all", "outstanding", "completed"] as const).map((filter) => (
+                  <button
+                    aria-pressed={taskFilter === filter}
+                    className={taskFilter === filter ? "task-filter active" : "task-filter"}
+                    key={filter}
+                    onClick={() => setTaskFilter(filter)}
+                    type="button"
+                  >
+                    {filter === "all" ? "All" : filter === "outstanding" ? "Outstanding" : "Completed"}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="text-link danger-text clear-completed"
+                disabled={saving || completed === 0}
+                onClick={() => void clearCompleted()}
+                type="button"
+              >
+                Clear completed
+              </button>
+            </div>
             <ul className="task-list">
-              {items.map((item) => (
+              {visibleItems.map((item) => (
                 <li className={item.is_completed ? "task-row completed" : "task-row"}
                   key={item.id}>
                   <input aria-label={item.is_completed ? "Reopen task" : "Complete task"}
@@ -319,6 +375,11 @@ export function TaskWorkspace() {
                 <h3>A clear start.</h3>
                 <p>Add a task above and keep your next step in view.</p>
               </div>
+            )}
+            {items.length > 0 && visibleItems.length === 0 && (
+              <p className="muted-copy filter-empty">
+                No {taskFilter} tasks in this list.
+              </p>
             )}
           </>
         ) : (
