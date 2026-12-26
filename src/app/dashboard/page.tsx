@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/sign-out-button";
+import { TaskWorkspace } from "@/components/task-workspace";
 import { auth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -10,34 +12,30 @@ export default async function DashboardPage() {
     headers: await headers(),
   });
 
-  if (!session) {
-    redirect("/login");
-  }
+  if (!session) redirect("/login");
 
   return (
     <main className="dashboard-shell">
       <header className="dashboard-topbar">
-        <a className="brand" href="/">
+        <Link className="brand" href="/">
           <span className="brand-mark">a</span>
           <span>AFT ToDo</span>
-        </a>
-        <SignOutButton />
+        </Link>
+        <div className="dashboard-user">
+          <span>{session.user.name}</span>
+          <SignOutButton />
+        </div>
       </header>
-
-      <section className="dashboard-welcome">
-        <p className="eyebrow">YOUR SPACE</p>
-        <h1>Welcome, {session.user.name}.</h1>
-        <p className="auth-intro">
-          You&apos;re signed in as {session.user.email}.
-        </p>
-        <div className="empty-state">
-          <span className="empty-state-mark">✓</span>
-          <h2>Your space is ready.</h2>
-          <p>
-            Your account and session are connected. Personal lists and tasks
-            are the next part of the build.
+      <section className="dashboard-content">
+        <div className="dashboard-intro">
+          <p className="eyebrow">YOUR SPACE</p>
+          <h1>Make room for what matters.</h1>
+          <p className="auth-intro">
+            Organise your tasks, keep your focus, and make progress one step
+            at a time.
           </p>
         </div>
+        <TaskWorkspace />
       </section>
     </main>
   );

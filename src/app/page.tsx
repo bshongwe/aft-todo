@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const previewTasks = [
   { title: "Plan the week ahead", done: true },
   { title: "Finish the project proposal", done: false },
@@ -8,15 +10,15 @@ export default function HomePage() {
   return (
     <main className="page-shell">
       <nav className="topbar" aria-label="Main navigation">
-        <a className="brand" href="/" aria-label="AFT ToDo home">
+        <Link className="brand" href="/" aria-label="AFT ToDo home">
           <span className="brand-mark">a</span>
           <span>AFT ToDo</span>
-        </a>
+        </Link>
         <div className="nav-actions">
-          <a className="text-link" href="/login">Log in</a>
-          <a className="button button-small" href="/register">
+          <Link className="text-link" href="/login">Log in</Link>
+          <Link className="button button-small" href="/register">
             Get started
-          </a>
+          </Link>
         </div>
       </nav>
 
@@ -29,8 +31,8 @@ export default function HomePage() {
             on the work that moves you forward.
           </p>
           <div className="hero-actions">
-            <a className="button" href="/register">Create your account</a>
-            <a className="text-link" href="/login">I already have an account</a>
+            <Link className="button" href="/register">Create your account</Link>
+            <Link className="text-link" href="/login">I already have an account</Link>
           </div>
           <div className="trust-note">
             <span className="status-dot" aria-hidden="true" />
