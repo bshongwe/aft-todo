@@ -690,8 +690,36 @@ button:focus-visible, a:focus-visible {
   .home-account-details span { display: none; }
 }
 @media (max-width: 520px) {
-  .home-account { gap: 8px; }
-  .home-account-details strong { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .home-account .button { min-height: 38px; padding: 0 12px; font-size: 12px; }
+  .topbar {
+    height: auto;
+    min-height: 72px;
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 14px 0;
+  }
+  .home-account {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .home-account-details {
+    min-width: 0;
+    flex: 1 1 100%;
+    text-align: left;
+  }
+  .home-account-details strong {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .home-account .button {
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
   .home-account .sign-out-control .button { padding: 0 12px; }
 }
