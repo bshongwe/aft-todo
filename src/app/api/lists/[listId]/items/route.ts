@@ -69,6 +69,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     await session.withTransaction(async () => {
+      listExists = false;
       // This write serializes task creation with deletion of the parent list.
       const list = await database.collection("lists").findOneAndUpdate(
         ownedListFilter(userId, listId),
