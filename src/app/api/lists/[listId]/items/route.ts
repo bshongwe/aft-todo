@@ -52,14 +52,9 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const { listId } = await context.params;
-  const database = getMongoClient().db(getDatabaseName());
-  const list = await database.collection("lists").findOne(
-    ownedListFilter(userId, listId),
-  );
-  if (!list) {
-    return NextResponse.json({ error: "List not found." }, { status: 404 });
-  }
-
+  const client = getMongoClient();
+  const database = client.db(getDatabaseName());
+  const session = client.startSession();
   const now = new Date();
   const item = {
     id: randomUUID(),
@@ -70,7 +65,27 @@ export async function POST(request: Request, context: RouteContext) {
     created_at: now,
     updated_at: now,
   };
+  let listExists = false;
 
-  await database.collection("items").insertOne(item);
+  try {
+    await session.withTransaction(async () => {
+      // This write serializes task creation with deletion of the parent list.
+      const list = await database.collection("lists").findOneAndUpdate(
+        ownedListFilter(userId, listId),
+        { $set: { updated_at: now } },
+        { returnDocument: "after", session },
+      );
+      if (!list) return;
+
+      listExists = true;
+      await database.collection("items").insertOne(item, { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!listExists) {
+    return NextResponse.json({ error: "List not found." }, { status: 404 });
+  }
   return NextResponse.json({ item }, { status: 201 });
 }
