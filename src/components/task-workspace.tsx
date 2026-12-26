@@ -1,0 +1,320 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import type { TaskItem, TaskList } from "@/lib/task-types";
+
+type ApiError = { error?: string };
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    headers: { "content-type": "application/json", ...init?.headers },
+  });
+  const data = await response.json().catch(() => ({})) as T & ApiError;
+  if (!response.ok) {
+    throw new Error(data.error || "Something went wrong. Try again.");
+  }
+  return data;
+}
+
+export function TaskWorkspace() {
+  const [lists, setLists] = useState<TaskList[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [items, setItems] = useState<TaskItem[]>([]);
+  const [newListName, setNewListName] = useState("");
+  const [renameName, setRenameName] = useState("");
+  const [newTaskText, setNewTaskText] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const activeList = lists.find((list) => list.id === activeId) ?? null;
+  const completed = items.filter((item) => item.is_completed).length;
+  const outstanding = items.length - completed;
+
+  async function refreshLists(preferredId?: string | null) {
+    const data = await api<{ lists: TaskList[] }>("/api/lists");
+    setLists(data.lists);
+    const desired = preferredId === undefined ? activeId : preferredId;
+    setActiveId(
+      desired && data.lists.some((list) => list.id === desired)
+        ? desired
+        : data.lists[0]?.id ?? null,
+    );
+  }
+
+  async function refreshItems(listId: string) {
+    const data = await api<{ items: TaskItem[] }>(
+      `/api/lists/${encodeURIComponent(listId)}/items`,
+    );
+    setItems(data.items);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ lists: TaskList[] }>("/api/lists")
+      .then(({ lists: initial }) => {
+        if (!cancelled) {
+          setLists(initial);
+          setActiveId(initial[0]?.id ?? null);
+        }
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : "Unable to load lists.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeId) {
+      return () => { cancelled = true; };
+    }
+    api<{ items: TaskItem[] }>(
+      `/api/lists/${encodeURIComponent(activeId)}/items`,
+    ).then(({ items: current }) => {
+      if (!cancelled) setItems(current);
+    }).catch((cause: unknown) => {
+      if (!cancelled) {
+        setError(cause instanceof Error ? cause.message : "Unable to load tasks.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [activeId]);
+
+  async function createList(event: FormEvent) {
+    event.preventDefault();
+    if (!newListName.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      const data = await api<{ list: TaskList }>("/api/lists", {
+        method: "POST",
+        body: JSON.stringify({ name: newListName }),
+      });
+      setNewListName("");
+      await refreshLists(data.list.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create list.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function renameList(event: FormEvent) {
+    event.preventDefault();
+    if (!activeList || !renameName.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/api/lists/${encodeURIComponent(activeList.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: renameName }),
+      });
+      setRenameName("");
+      await refreshLists(activeList.id);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to rename list.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteList() {
+    if (!activeList || !window.confirm(`Delete "${activeList.name}" and its tasks?`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/api/lists/${encodeURIComponent(activeList.id)}`, {
+        method: "DELETE",
+      });
+      setRenameName("");
+      setItems([]);
+      await refreshLists(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to delete list.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function createTask(event: FormEvent) {
+    event.preventDefault();
+    if (!activeId || !newTaskText.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/api/lists/${encodeURIComponent(activeId)}/items`, {
+        method: "POST",
+        body: JSON.stringify({ text: newTaskText }),
+      });
+      setNewTaskText("");
+      await Promise.all([refreshItems(activeId), refreshLists(activeId)]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to create task.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateTask(item: TaskItem, changes: Partial<TaskItem>) {
+    setError("");
+    try {
+      await api(
+        `/api/lists/${encodeURIComponent(item.list_id)}/items/${encodeURIComponent(item.id)}`,
+        { method: "PATCH", body: JSON.stringify(changes) },
+      );
+      await Promise.all([refreshItems(item.list_id), refreshLists(item.list_id)]);
+      setEditingId(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update task.");
+    }
+  }
+
+  async function deleteTask(item: TaskItem) {
+    setError("");
+    try {
+      await api(
+        `/api/lists/${encodeURIComponent(item.list_id)}/items/${encodeURIComponent(item.id)}`,
+        { method: "DELETE" },
+      );
+      await Promise.all([refreshItems(item.list_id), refreshLists(item.list_id)]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to delete task.");
+    }
+  }
+
+  if (loading) return <p className="workspace-loading">Loading your workspace…</p>;
+
+  return (
+    <section className="workspace">
+      <aside className="lists-panel">
+        <div className="panel-heading">
+          <p className="eyebrow">YOUR LISTS</p><span>{lists.length}</span>
+        </div>
+        <nav className="list-navigation" aria-label="Task lists">
+          {lists.map((list) => (
+            <button
+              className={list.id === activeId ? "list-choice active" : "list-choice"}
+              key={list.id}
+              onClick={() => { setActiveId(list.id); setRenameName(""); }}
+              type="button"
+            >
+              <span>{list.name}</span><small>{list.outstanding_count}</small>
+            </button>
+          ))}
+          {lists.length === 0 && <p className="muted-copy">Create your first list.</p>}
+        </nav>
+        <form className="list-create-form" onSubmit={createList}>
+          <label htmlFor="new-list">Create a list</label>
+          <input id="new-list" maxLength={80} value={newListName}
+            onChange={(event) => setNewListName(event.target.value)}
+            placeholder="e.g. Personal" />
+          <button className="button button-small"
+            disabled={saving || !newListName.trim()}>Add list</button>
+        </form>
+      </aside>
+
+      <div className="tasks-panel">
+        {error && <p className="form-error workspace-error" role="alert">{error}</p>}
+        {activeList ? (
+          <>
+            <div className="tasks-heading">
+              <div>
+                <p className="eyebrow">YOUR WORKSPACE</p>
+                <h2>{activeList.name}</h2>
+                <p className="muted-copy">
+                  {outstanding} outstanding · {completed} completed
+                </p>
+              </div>
+              <div className="list-actions">
+                <button className="button button-outline button-small"
+                  onClick={() => setRenameName(activeList.name)} type="button">
+                  Rename
+                </button>
+                <button className="button button-outline button-small danger-button"
+                  disabled={saving} onClick={deleteList} type="button">
+                  Delete
+                </button>
+              </div>
+            </div>
+            {renameName !== "" && (
+              <form className="inline-edit-form" onSubmit={renameList}>
+                <input aria-label="New list name" maxLength={80}
+                  value={renameName}
+                  onChange={(event) => setRenameName(event.target.value)} />
+                <button className="button button-small" disabled={saving}>Save</button>
+                <button className="button button-outline button-small"
+                  onClick={() => setRenameName("")} type="button">Cancel</button>
+              </form>
+            )}
+            <form className="task-create-form" onSubmit={createTask}>
+              <input aria-label="New task" maxLength={280}
+                value={newTaskText}
+                onChange={(event) => setNewTaskText(event.target.value)}
+                placeholder="What needs to get done?" />
+              <button className="button" disabled={saving || !newTaskText.trim()}>
+                Add task
+              </button>
+            </form>
+            <ul className="task-list">
+              {items.map((item) => (
+                <li className={item.is_completed ? "task-row completed" : "task-row"}
+                  key={item.id}>
+                  <input aria-label={item.is_completed ? "Reopen task" : "Complete task"}
+                    checked={item.is_completed}
+                    onChange={(event) => void updateTask(item, {
+                      is_completed: event.target.checked,
+                    })} type="checkbox" />
+                  {editingId === item.id ? (
+                    <form className="task-edit-form" onSubmit={(event) => {
+                      event.preventDefault();
+                      void updateTask(item, { text: editingText });
+                    }}>
+                      <input aria-label="Edit task" maxLength={280}
+                        value={editingText}
+                        onChange={(event) => setEditingText(event.target.value)} />
+                      <button className="text-link" type="submit">Save</button>
+                      <button className="text-link" type="button"
+                        onClick={() => setEditingId(null)}>Cancel</button>
+                    </form>
+                  ) : <span className="task-text">{item.text}</span>}
+                  {editingId !== item.id && (
+                    <div className="task-row-actions">
+                      <button className="text-link" type="button" onClick={() => {
+                        setEditingId(item.id);
+                        setEditingText(item.text);
+                      }}>Edit</button>
+                      <button className="text-link danger-text" type="button"
+                        onClick={() => void deleteTask(item)}>Delete</button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {items.length === 0 && (
+              <div className="task-empty">
+                <span className="empty-state-mark">✓</span>
+                <h3>A clear start.</h3>
+                <p>Add a task above and keep your next step in view.</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="task-empty">
+            <span className="empty-state-mark">＋</span>
+            <h2>Start with a list.</h2>
+            <p>Create a list to collect the tasks you want to focus on.</p>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
