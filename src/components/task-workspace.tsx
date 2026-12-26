@@ -131,7 +131,7 @@ export function TaskWorkspace() {
         body: JSON.stringify({ name: renameName }),
       });
       setRenameName("");
-      await refreshLists(activeList.id);
+      await refreshLists();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to rename list.");
     } finally {
@@ -197,7 +197,7 @@ export function TaskWorkspace() {
         `/api/lists/${encodeURIComponent(item.list_id)}/items/${encodeURIComponent(item.id)}`,
         { method: "DELETE" },
       );
-      await Promise.all([refreshItems(item.list_id), refreshLists(item.list_id)]);
+      await Promise.all([refreshItems(item.list_id), refreshLists()]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to delete task.");
     }
