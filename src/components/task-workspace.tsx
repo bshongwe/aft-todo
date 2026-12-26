@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { TaskItem, TaskList } from "@/lib/task-types";
 
 type ApiError = { error?: string };
@@ -20,6 +20,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 export function TaskWorkspace() {
   const [lists, setLists] = useState<TaskList[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string | null>(null);
   const [items, setItems] = useState<TaskItem[]>([]);
   const [newListName, setNewListName] = useState("");
   const [renameName, setRenameName] = useState("");
@@ -37,19 +38,28 @@ export function TaskWorkspace() {
   async function refreshLists(preferredId?: string | null) {
     const data = await api<{ lists: TaskList[] }>("/api/lists");
     setLists(data.lists);
-    const desired = preferredId === undefined ? activeId : preferredId;
-    setActiveId(
-      desired && data.lists.some((list) => list.id === desired)
-        ? desired
-        : data.lists[0]?.id ?? null,
-    );
+    const desired = preferredId === undefined
+      ? activeIdRef.current
+      : preferredId;
+    const nextId = desired && data.lists.some((list) => list.id === desired)
+      ? desired
+      : data.lists[0]?.id ?? null;
+    activeIdRef.current = nextId;
+    setActiveId(nextId);
   }
 
   async function refreshItems(listId: string) {
     const data = await api<{ items: TaskItem[] }>(
       `/api/lists/${encodeURIComponent(listId)}/items`,
     );
-    setItems(data.items);
+    if (activeIdRef.current === listId) setItems(data.items);
+  }
+
+  function selectList(listId: string) {
+    activeIdRef.current = listId;
+    setActiveId(listId);
+    setItems([]);
+    setRenameName("");
   }
 
   useEffect(() => {
@@ -58,7 +68,9 @@ export function TaskWorkspace() {
       .then(({ lists: initial }) => {
         if (!cancelled) {
           setLists(initial);
-          setActiveId(initial[0]?.id ?? null);
+          const firstId = initial[0]?.id ?? null;
+          activeIdRef.current = firstId;
+          setActiveId(firstId);
         }
       })
       .catch((cause: unknown) => {
@@ -156,7 +168,7 @@ export function TaskWorkspace() {
         body: JSON.stringify({ text: newTaskText }),
       });
       setNewTaskText("");
-      await Promise.all([refreshItems(activeId), refreshLists(activeId)]);
+      await Promise.all([refreshItems(activeId), refreshLists()]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create task.");
     } finally {
@@ -171,7 +183,7 @@ export function TaskWorkspace() {
         `/api/lists/${encodeURIComponent(item.list_id)}/items/${encodeURIComponent(item.id)}`,
         { method: "PATCH", body: JSON.stringify(changes) },
       );
-      await Promise.all([refreshItems(item.list_id), refreshLists(item.list_id)]);
+      await Promise.all([refreshItems(item.list_id), refreshLists()]);
       setEditingId(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update task.");
@@ -204,7 +216,7 @@ export function TaskWorkspace() {
             <button
               className={list.id === activeId ? "list-choice active" : "list-choice"}
               key={list.id}
-              onClick={() => { setActiveId(list.id); setRenameName(""); }}
+              onClick={() => selectList(list.id)}
               type="button"
             >
               <span>{list.name}</span><small>{list.outstanding_count}</small>
