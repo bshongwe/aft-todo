@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { SignOutButton } from "@/components/sign-out-button";
+import { auth } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 const previewTasks = [
   { title: "Plan the week ahead", done: true },
@@ -6,7 +11,11 @@ const previewTasks = [
   { title: "Review outstanding tasks", done: false },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const session = await auth.api.getSession({
+    headers: await headers(),
+  });
+
   return (
     <main className="page-shell">
       <nav className="topbar" aria-label="Main navigation">
@@ -14,12 +23,25 @@ export default function HomePage() {
           <span className="brand-mark">a</span>
           <span>AFT ToDo</span>
         </Link>
-        <div className="nav-actions">
-          <Link className="text-link" href="/login">Log in</Link>
-          <Link className="button button-small" href="/register">
-            Get started
-          </Link>
-        </div>
+        {session ? (
+          <div className="nav-actions home-account">
+            <div className="home-account-details">
+              <strong>{session.user.name || session.user.email}</strong>
+              <span>{session.user.email}</span>
+            </div>
+            <Link className="button button-small" href="/dashboard">
+              My workspace
+            </Link>
+            <SignOutButton />
+          </div>
+        ) : (
+          <div className="nav-actions">
+            <Link className="text-link" href="/login">Log in</Link>
+            <Link className="button button-small" href="/register">
+              Get started
+            </Link>
+          </div>
+        )}
       </nav>
 
       <section className="hero">
@@ -31,8 +53,20 @@ export default function HomePage() {
             on the work that moves you forward.
           </p>
           <div className="hero-actions">
-            <Link className="button" href="/register">Create your account</Link>
-            <Link className="text-link" href="/login">I already have an account</Link>
+            {session ? (
+              <Link className="button" href="/dashboard">
+                Open your workspace
+              </Link>
+            ) : (
+              <>
+                <Link className="button" href="/register">
+                  Create your account
+                </Link>
+                <Link className="text-link" href="/login">
+                  I already have an account
+                </Link>
+              </>
+            )}
           </div>
           <div className="trust-note">
             <span className="status-dot" aria-hidden="true" />
